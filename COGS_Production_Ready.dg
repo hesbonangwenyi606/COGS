@@ -1,4 +1,5 @@
 // Production: COGS_Guard!A1:A14 holds formula checks; C1:G15 holds the daily report.
+// Zoho Books schedule: Daily at 23:00 (Africa/Nairobi).
 orgId = "941141787";
 accountId = "1462401000000109433";
 sheetId = "tpwkhf15bca229f6e4cd9a4cd746d10f1ac46";
@@ -18,7 +19,7 @@ for each page in pages
         [
             url : url
             type : GET
-            connection : "cogs_books_read"
+            connection:"cogs_books_read"
         ];
         if(response == null || response.get("code") != 0)
         {
@@ -95,7 +96,7 @@ else
     query.put("method","worksheet.records.fetch");
     query.put("worksheet_name","COGS");
     query.put("header_row",14);
-    query.put("render_option","formula");
+    query.put("render_option","formatted");
     query.put("records_start_index",1);
     query.put("count",1000);
     sheetResponse = invokeurl
@@ -113,7 +114,9 @@ else
     {
         records = sheetResponse.get("records");
         safe = true;
+        writeAttempted = false;
         lastRow = 14;
+        rowsByDay = Map();
         if((sheetResponse.containKey("records_count") && sheetResponse.get("records_count") != null && sheetResponse.get("records_count").toLong() > records.size()) || records.size() >= 1000 || (records.size() > 0 && (!sheetResponse.containKey("records_count") || sheetResponse.get("records_count") == null)))
         {
             safe = false;
@@ -123,21 +126,61 @@ else
         {
             rowNumber = ifnull(record.get("row_index"),0).toLong();
             if(rowNumber > lastRow) { lastRow = rowNumber; }
-        }
-        for each offset in offsets
-        {
-            day = zoho.currentdate.subDay(offset.toLong()).toString("yyyy-MM-dd");
-            altDay = zoho.currentdate.subDay(offset.toLong()).toString("MM/dd/yyyy");
-            found = 0;
-            for each record in records
+            recordDate = ifnull(record.get("Date"),"").toString().trim();
+            if(safe && rowNumber > 14 && recordDate == "")
             {
-                recordDate = ifnull(record.get("Date"),"").toString().trim();
-                if(recordDate == day || recordDate == altDay) { found = found + 1; }
+                // Records can include rows with no Date key. Verify the actual date cell.
+                dateQuery = Map();
+                dateQuery.put("method","cell.content.get");
+                dateQuery.put("worksheet_name","COGS");
+                dateQuery.put("row",rowNumber);
+                dateQuery.put("column",1);
+                dateResponse = invokeurl
+                [
+                    url : sheetUrl
+                    type : POST
+                    parameters : dateQuery
+                    connection : "cogs_sheet_conn"
+                ];
+                if(dateResponse == null || dateResponse.get("status") != "success" || !dateResponse.containKey("content"))
+                {
+                    safe = false;
+                    info "STOPPED: cannot verify COGS!A" + rowNumber + ": " + dateResponse;
+                }
+                else
+                {
+                    recordDate = ifnull(dateResponse.get("content"),"").toString().trim();
+                }
             }
-            if(found > 1)
+            dateFormat = "";
+            if(recordDate.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"))
             {
-                safe = false;
-                info "STOPPED: duplicate date " + day;
+                dateFormat = "yyyy-MM-dd";
+            }
+            else if(recordDate.matches("(0?[1-9]|1[0-2])/(0?[1-9]|[12][0-9]|3[01])/[0-9]{4}"))
+            {
+                dateFormat = "M/d/yyyy";
+            }
+            if(safe && (rowNumber <= 14 || recordDate != ""))
+            {
+                if(rowNumber <= 14 || dateFormat == "")
+                {
+                    safe = false;
+                    info "STOPPED: invalid row index or missing/unsupported Date at COGS row " + rowNumber + ". Date returned: " + recordDate;
+                }
+                else
+                {
+                    normalizedDay = recordDate.toDate(dateFormat).toString("yyyy-MM-dd");
+                    if(rowsByDay.containKey(normalizedDay))
+                    {
+                        safe = false;
+                        info "STOPPED: duplicate date " + normalizedDay + " at COGS rows " + rowsByDay.get(normalizedDay) + " and " + rowNumber;
+                    }
+                    else
+                    {
+                        rowsByDay.put(normalizedDay,rowNumber);
+                    }
+                }
             }
         }
         for each offset in offsets
@@ -145,14 +188,8 @@ else
             if(safe)
             {
                 day = zoho.currentdate.subDay(offset.toLong()).toString("yyyy-MM-dd");
-                altDay = zoho.currentdate.subDay(offset.toLong()).toString("MM/dd/yyyy");
                 amount = ifnull(totals.get(day),0).toDecimal().round(2);
-                targetRow = 0;
-                for each record in records
-                {
-                    recordDate = ifnull(record.get("Date"),"").toString().trim();
-                    if(recordDate == day || recordDate == altDay) { targetRow = ifnull(record.get("row_index"),0).toLong(); }
-                }
+                targetRow = ifnull(rowsByDay.get(day),0).toLong();
                 isNew = targetRow == 0;
                 if(isNew) { lastRow = lastRow + 1; targetRow = lastRow; }
                 destination = "COGS!G" + targetRow;
@@ -234,6 +271,7 @@ else
                 }
                 if(safe && isNew)
                 {
+                    writeAttempted = true;
                     dp = Map();
                     dp.put("method","cell.content.set");
                     dp.put("worksheet_name","COGS");
@@ -256,6 +294,7 @@ else
                 }
                 if(safe)
                 {
+                    writeAttempted = true;
                     cp = Map();
                     cp.put("method","cell.content.set");
                     cp.put("worksheet_name","COGS");
@@ -285,7 +324,8 @@ else
             }
         }
         if(safe) { info "COMPLETE: COGS updated for " + fromDate + " to " + toDate; }
-        else { info "STOPPED: some earlier rows may already have been updated."; }
+        else if(writeAttempted) { info "STOPPED: some earlier COGS rows may already have been updated."; }
+        else { info "STOPPED: no COGS row writes were attempted."; }
     }
 
     // Replace the full report so a stopped run does not retain earlier Saved labels.
@@ -329,7 +369,7 @@ for each documentType in documentTypes
             [
                 url : invoiceUrl
                 type : GET
-                connection : "cogs_books_read"
+                connection:"cogs_books_read"
             ];
             pageLabel = "Document report: Books " + documentLabel + " page " + invoicePage;
             if(invoiceResponse == null)
@@ -401,7 +441,14 @@ else
     invoiceWrite = zoho.sheet.insertCSV(sheetId,invoiceSheetName,invoiceCsv,1,1,"cogs_sheet_conn");
     if(invoiceWrite == null || invoiceWrite.get("status") != "success")
     {
-        info "Invoice report refresh unconfirmed: " + invoiceWrite;
+        if(invoiceWrite != null && ifnull(invoiceWrite.get("error_code"),0).toString() == "2863")
+        {
+            info "Invoice report not written: create a worksheet named " + invoiceSheetName + " in the COGS workbook.";
+        }
+        else
+        {
+            info "Invoice report refresh unconfirmed: " + invoiceWrite;
+        }
     }
     else if(invoiceRows < 20001)
     {

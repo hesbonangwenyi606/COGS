@@ -18,7 +18,7 @@ Create a blank worksheet named `COGS Invoices` before running the updated schedu
 2. Run [COGS_Verified_Read_Only.dg](COGS_Verified_Read_Only.dg) and inspect the Books and Sheet responses. It makes no Sheet writes. Reconcile several daily totals against Books, including a zero-activity day and a credit note; verify the transaction labels and account mapping.
 3. Verify the formula guard on a disposable test sheet with both a formula and a non-formula cell. The guarded test files write to `COGS_Test` and `COGS_Guard`; inspect their configuration before running. A successful helper response alone does not prove protection in every case.
 4. Once the checks pass, manually run the production candidate and inspect its execution log, each affected date and amount, and the report. Investigate any stop message and partial writes before retrying.
-5. Configure or activate the daily Zoho Books schedule after the posting cutoff. Confirm its timezone and function, then check the next execution log and report.
+5. Set the Zoho Books COGS schedule to **Daily at 23:00 (11:00 p.m., Africa/Nairobi)**. When creating a replacement, choose a future start date and time and click **Save**. Confirm the schedule is active and its next run is correct. Keep only one COGS schedule active, then check **View Logs**, the daily COGS totals, and the **COGS Invoices** report after the first run.
 
 Zoho access, execution results, reconciliation and schedule state cannot be verified from this repository. Keep a record of those results in Zoho or your operational runbook.
 
