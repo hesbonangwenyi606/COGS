@@ -90,12 +90,13 @@ else
     info "Daily COGS totals: " + totals;
     // Read existing date rows; formulas are checked with the helper sheet.
     sheetUrl = "https://sheet.zoho.com/api/v2/" + sheetId;
+    headerRow = 1;
     offsets = "13,12,11,10,9,8,7,6,5,4,3,2,1,0".toList(",");
     guardReport = Map();
     query = Map();
     query.put("method","worksheet.records.fetch");
     query.put("worksheet_name","COGS");
-    query.put("header_row",14);
+    query.put("header_row",headerRow);
     query.put("render_option","formatted");
     query.put("records_start_index",1);
     query.put("count",1000);
@@ -115,7 +116,7 @@ else
         records = sheetResponse.get("records");
         safe = true;
         writeAttempted = false;
-        lastRow = 14;
+        lastRow = headerRow;
         rowsByDay = Map();
         if((sheetResponse.containKey("records_count") && sheetResponse.get("records_count") != null && sheetResponse.get("records_count").toLong() > records.size()) || records.size() >= 1000 || (records.size() > 0 && (!sheetResponse.containKey("records_count") || sheetResponse.get("records_count") == null)))
         {
@@ -127,7 +128,7 @@ else
             rowNumber = ifnull(record.get("row_index"),0).toLong();
             if(rowNumber > lastRow) { lastRow = rowNumber; }
             recordDate = ifnull(record.get("Date"),"").toString().trim();
-            if(safe && rowNumber > 14 && recordDate == "")
+            if(safe && rowNumber > headerRow && recordDate == "")
             {
                 // Records can include rows with no Date key. Verify the actual date cell.
                 dateQuery = Map();
@@ -161,9 +162,9 @@ else
             {
                 dateFormat = "M/d/yyyy";
             }
-            if(safe && (rowNumber <= 14 || recordDate != ""))
+            if(safe && (rowNumber <= headerRow || recordDate != ""))
             {
-                if(rowNumber <= 14 || dateFormat == "")
+                if(rowNumber <= headerRow || dateFormat == "")
                 {
                     safe = false;
                     info "STOPPED: invalid row index or missing/unsupported Date at COGS row " + rowNumber + ". Date returned: " + recordDate;
@@ -195,7 +196,7 @@ else
                 destination = "COGS!G" + targetRow;
                 formulaCheck = "Not checked";
                 writeResult = "Blocked";
-                if(targetRow <= 14) { safe = false; info "STOPPED: invalid target row for " + day; }
+                if(targetRow <= headerRow) { safe = false; info "STOPPED: invalid target row for " + day; }
                 // For new rows check both destination cells for formulas and existing values.
                 // For existing rows check the COGS cell before every update.
                 columns = "7".toList(",");

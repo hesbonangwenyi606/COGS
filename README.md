@@ -4,7 +4,7 @@ The current production candidate is [COGS_Production_Ready.dg](COGS_Production_R
 
 ## What the production candidate does
 
-It reads the configured Books account register for the current day and previous 13 days, totals matching invoice and credit-note debits minus credits, and writes daily amounts to column G of the `COGS` worksheet. It reads `Date` records under header row 14, matches dates in `yyyy-MM-dd` or `MM/dd/yyyy` format, and creates missing dates in column A. Confirm that these transaction types and the single configured account cover the intended cost of sales.
+It reads the configured Books account register for the current day and previous 13 days, totals matching invoice and credit-note debits minus credits, and writes daily amounts to column G of the `COGS` worksheet. It reads `Date` records under header row 1, matches dates in `yyyy-MM-dd` or `MM/dd/yyyy` format, and creates missing dates in column A. Confirm that these transaction types and the single configured account cover the intended cost of sales.
 
 The script uses connections `cogs_books_read` and `cogs_sheet_conn`. Reserve `COGS_Guard!A1:A14` for the helper formulas and `COGS_Guard!C1:G15` for the daily report. The report shows the date, calculated amount in KSh, destination cell, formula check and write result. It refreshes after the Books read succeeds, including when a subsequent Sheet check stops the run. A Books read failure or report write failure can leave the previous report visible. Check the execution log in those cases.
 
@@ -14,7 +14,7 @@ Create a blank worksheet named `COGS Invoices` before running the updated schedu
 
 ## Before enabling the feed
 
-1. Verify the Books organization, account, Sheet resource, API data center, connections and their access. Confirm that the COGS worksheet has `Date` in column A, the intended COGS destination in column G, and headers on row 14. Confirm the guard helper and report ranges are available.
+1. Verify the Books organization, account, Sheet resource, API data center, connections and their access. Confirm that the COGS worksheet has `Date` in column A, the intended COGS destination in column G, and headers on row 1. Confirm the guard helper and report ranges are available.
 2. Run [COGS_Verified_Read_Only.dg](COGS_Verified_Read_Only.dg) and inspect the Books and Sheet responses. It makes no Sheet writes. Reconcile several daily totals against Books, including a zero-activity day and a credit note; verify the transaction labels and account mapping.
 3. Verify the formula guard on a disposable test sheet with both a formula and a non-formula cell. The guarded test files write to `COGS_Test` and `COGS_Guard`; inspect their configuration before running. A successful helper response alone does not prove protection in every case.
 4. Once the checks pass, manually run the production candidate and inspect its execution log, each affected date and amount, and the report. Investigate any stop message and partial writes before retrying.
