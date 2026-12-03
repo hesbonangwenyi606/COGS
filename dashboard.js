@@ -63,24 +63,107 @@ $('csv-file').addEventListener('change', async e => {
 
 
 const runStorageKey = 'armco-cogs-last-run';
+const salesStorageKey = 'armco-cogs-saved-dates';
+const salesSnapshotKey = 'armco-daily-sales-import';
+const duplicateStorageKey = 'armco-cogs-duplicate-dates';
+const salesSnapshot = {
+  '2026-12-01': { channels: [7898110.91, 33066.38, 206043.10, 2409.48, 206353.47, 0, 161159.49, 0, 0, 0], gross: 8471666.97, credits: 35475.86, net: 8436191.11 },
+  '2026-12-02': { channels: [9269427.95, 316475.74, 129249.97, 127439.66, 32219.83, 0, 36814.66, 0, 0, 0], gross: 9467712.41, credits: 443915.40, net: 9023797.01 },
+  '2026-12-03': { channels: [3485597.58, 176111.64, 96814.93, 1892.24, 265056.05, 0, 86336.22, 0, 0, 0], gross: 3933804.78, credits: 178003.88, net: 3755800.90 }
+};
+const salesChannelHeaders = ['invoice', 'invoice c/n', 'online', 'online c/n', 'showroom',
+  'showroom c/n', 'emirates', 'emirates c/n', 'workshop', 'workshop c/n'];
+const salesColumnGroups = ['invoice', 'online', 'showroom', 'emirates', 'workshop'];
+const recordedCogs = {
+  '2026-11-19': 2652594.02, '2026-11-20': 2331815.19, '2026-11-21': 2896725.39,
+  '2026-11-22': 0, '2026-11-23': 620088.62, '2026-11-24': 4867428.19,
+  '2026-11-25': 4153741.45, '2026-11-26': 1745460.95, '2026-11-27': 2621885.72,
+  '2026-11-28': 407752.81, '2026-11-29': 0, '2026-11-30': 3979835.76,
+  '2026-12-01': 4853437.81, '2026-12-02': 5389883.34, '2026-12-03': 2550409.42
+};
+const duplicateDates = new Map(Object.keys(recordedCogs)
+  .filter(date => date <= '2026-12-02').map(date => [date, 'Reconciled duplicate']));
+const dailyMoney = new Intl.NumberFormat('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const dailyPercent = new Intl.NumberFormat('en-KE', { style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const formatRunDate = date => new Intl.DateTimeFormat('en-GB', {
   day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'
 }).format(new Date(date + 'T00:00:00Z'));
+const salesDateFormat = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'short', day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC'
+});
+
+function renderDailySales() {
+  const scheduledDates = Array.from({ length: 31 }, (_, index) => '2026-12-' + String(index + 1).padStart(2, '0'));
+  const dates = [...new Set([...Object.keys(salesSnapshot), ...Object.keys(recordedCogs), ...duplicateDates.keys(), ...scheduledDates])].sort();
+  const saleAmounts = sales => [...(sales.channels || Array(10).fill(null)), sales.gross, sales.credits, sales.net];
+  const money = amount => Number.isFinite(amount) ? dailyMoney.format(amount) : '—';
+  function makeRow(values) {
+    const row = document.createElement('tr');
+    values.forEach((value, index) => {
+      const cell = document.createElement(index === 0 ? 'th' : 'td');
+      if (index === 0) cell.scope = 'row';
+      if (index >= 1 && index <= 10) cell.className = salesColumnGroups[Math.floor((index - 1) / 2)];
+      if (index >= 11 && index <= 13) cell.className = 'sales-total';
+      cell.textContent = value;
+      row.append(cell);
+    });
+    return row;
+  }
+  const rows = dates.map(date => {
+    const sales = salesSnapshot[date] || {};
+    const cogs = recordedCogs[date];
+    const duplicate = duplicateDates.get(date);
+    const conflict = duplicate === 'Conflicting duplicate';
+    const sunday = new Date(date + 'T00:00:00Z').getUTCDay() === 0;
+    const gp = sunday ? '—' : conflict ? 'Check COGS' : sales.net > 0 && Number.isFinite(cogs)
+      ? dailyPercent.format(1 - cogs / sales.net) : '—';
+    const values = [salesDateFormat.format(new Date(date + 'T00:00:00Z')), ...saleAmounts(sales).map(money),
+      money(conflict ? null : cogs), gp, duplicate || '—'];
+    const row = makeRow(values);
+    row.classList.toggle('sunday', sunday);
+    row.classList.toggle('duplicate-date', Boolean(duplicate) && duplicate !== 'Reconciled duplicate');
+    row.classList.toggle('reconciled-date', duplicate === 'Reconciled duplicate');
+    return row;
+  });
+  $('sales-rows').replaceChildren(...rows);
+  const salesRows = Object.values(salesSnapshot).map(saleAmounts);
+  const totals = Array.from({ length: 13 }, (_, index) => {
+    const amounts = salesRows.map(row => row[index]).filter(Number.isFinite);
+    return amounts.length ? money(amounts.reduce((sum, amount) => sum + amount, 0)) : '—';
+  });
+  $('sales-totals').replaceChildren(makeRow(['Recorded sales total', ...totals, '—', '—', '—']));
+}
 
 function parseRunLog(log) {
   const period = log.match(/Date range:\s*(\d{4}-\d{2}-\d{2})\s+to\s+(\d{4}-\d{2}-\d{2})/i);
   if (!period || period.slice(1).some(date => !Number.isFinite(Date.parse(date)))) {
     throw Error('Include the Date range line from the execution log.');
   }
-  const writes = [...log.matchAll(/\bSAVED\s+(\d{4}-\d{2}-\d{2})\s*=\s*(-?[\d,]+(?:\.\d+)?)\s+at row\s+\d+/gi)]
-    .map(([, date, amount]) => ({ date, amount: Number(amount.replaceAll(',', '')) }))
+  const writes = [...log.matchAll(/\bSAVED\s+(\d{4}-\d{2}-\d{2})\s*=\s*(-?[\d,]+(?:\.\d+)?)\s+at row\s+(\d+)/gi)]
+    .map(([, date, amount, row]) => ({ date, amount: Number(amount.replaceAll(',', '')), row }))
     .filter(write => write.date >= period[1] && write.date <= period[2] && Number.isFinite(write.amount));
   const latest = writes.reduce((best, write) => !best || write.date >= best.date ? write : best, null);
   const stopped = log.match(/\bSTOPPED\b[^\r\n]*/i);
   const complete = /\bCOMPLETE:\s*COGS updated/i.test(log);
+  const savedAmounts = new Map();
+  for (const { date, amount, row } of writes) {
+    if (!savedAmounts.has(date)) savedAmounts.set(date, { amounts: new Set(), rows: new Set() });
+    savedAmounts.get(date).amounts.add(amount);
+    savedAmounts.get(date).rows.add(row);
+  }
+  const duplicates = Object.fromEntries([...savedAmounts]
+    .filter(([, entry]) => entry.rows.size > 1)
+    .map(([date, entry]) => [date, entry.amounts.size > 1 ? 'Conflicting duplicate' : 'Reconciled duplicate']));
+  for (const [, date] of log.matchAll(/STOPPED:\s*duplicate date\s+(\d{4}-\d{2}-\d{2})/gi)) {
+    if (Number.isFinite(Date.parse(date))) duplicates[date] ??= 'Duplicate';
+  }
   return {
     from: period[1], to: period[2], latest,
-    days: new Set(writes.map(write => write.date)).size,
+    days: savedAmounts.size,
+    amounts: Object.fromEntries([...savedAmounts]
+      .filter(([, entry]) => entry.amounts.size === 1)
+      .map(([date, entry]) => [date, [...entry.amounts][0]])),
+    duplicates,
     status: stopped ? 'Stopped' : complete && writes.length ? 'Complete' : 'Unconfirmed',
     detail: stopped ? stopped[0].trim() : ''
   };
@@ -99,19 +182,79 @@ function showRun(run) {
 }
 
 try {
+  Object.assign(salesSnapshot, JSON.parse(localStorage.getItem(salesSnapshotKey) || '{}'));
+  const savedAmounts = JSON.parse(localStorage.getItem(salesStorageKey) || '{}');
+  for (const [date, amount] of Object.entries(savedAmounts)) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date)) && Number.isFinite(amount)) {
+      recordedCogs[date] = amount;
+    }
+  }
   const savedRun = JSON.parse(localStorage.getItem(runStorageKey) || 'null');
   if (savedRun) showRun(savedRun);
+  const savedDuplicates = JSON.parse(localStorage.getItem(duplicateStorageKey) || 'null');
+  if (savedDuplicates) {
+    const baseline = new Map(duplicateDates);
+    duplicateDates.clear();
+    for (const [date, status] of Object.entries(savedDuplicates)) {
+      const reconciled = status === 'Duplicate' && baseline.has(date) && savedRun?.status === 'Complete';
+      duplicateDates.set(date, reconciled ? 'Reconciled duplicate' : status);
+    }
+  }
 } catch {
   $('log-message').textContent = 'Saved run details could not be loaded.';
 }
+renderDailySales();
+
+$('sales-file').addEventListener('change', async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  try {
+    const rows = parseCSV((await file.text()).replace(/^\uFEFF/, ''));
+    const headers = (rows.shift() || []).map(value => value.trim().toLowerCase());
+    const columns = ['date', 'total sales', 'total c/n', 'net sales'].map(name => headers.indexOf(name));
+    const channelColumns = salesChannelHeaders.map(name => headers.indexOf(name));
+    if (columns.includes(-1)) throw Error('Use CSV headers Date, Total Sales, Total C/N, and Net Sales.');
+    const imported = {};
+    for (const row of rows) {
+      const [date, ...values] = columns.map(column => (row[column] || '').trim());
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date))) continue;
+      if (values.some(value => value === '')) continue;
+      const [gross, credits, net] = values.map(value => Number(value === '-' ? 0 : value.replaceAll(',', '')));
+      if ([gross, credits, net].every(Number.isFinite)) {
+        const channels = channelColumns.map((column, index) => {
+          const value = row[column]?.trim();
+          if (column < 0 || !value) return salesSnapshot[date]?.channels?.[index] ?? null;
+          const amount = Number(value === '-' ? 0 : value.replaceAll(',', ''));
+          return Number.isFinite(amount) ? amount : null;
+        });
+        imported[date] = { channels, gross, credits, net };
+      }
+    }
+    if (!Object.keys(imported).length) throw Error('No sales rows found with YYYY-MM-DD dates and numeric amounts.');
+    Object.assign(salesSnapshot, imported);
+    renderDailySales();
+    localStorage.setItem(salesSnapshotKey, JSON.stringify(salesSnapshot));
+    $('sales-message').textContent = Object.keys(imported).length + ' sales dates imported.';
+  } catch (error) {
+    $('sales-message').textContent = error.message;
+  }
+});
 
 $('log-form').addEventListener('submit', event => {
   event.preventDefault();
   try {
     const run = parseRunLog($('run-log').value);
     showRun(run);
+    if (run.status === 'Complete') {
+      Object.assign(recordedCogs, run.amounts);
+      for (const date of Object.keys(run.amounts)) duplicateDates.delete(date);
+    }
+    for (const [date, status] of Object.entries(run.duplicates)) duplicateDates.set(date, status);
+    renderDailySales();
     try {
       localStorage.setItem(runStorageKey, JSON.stringify(run));
+      localStorage.setItem(salesStorageKey, JSON.stringify(recordedCogs));
+      localStorage.setItem(duplicateStorageKey, JSON.stringify(Object.fromEntries(duplicateDates)));
       $('log-message').textContent = 'Run recorded in this browser.';
     } catch {
       $('log-message').textContent = 'Run displayed. Browser storage is unavailable.';

@@ -28,6 +28,44 @@
   </details>
   <p class="run-footnote">Recorded from shared evidence and imported logs. Updates are saved in this browser.</p>
 </section>
+<section class="card daily" aria-labelledby="sales-title">
+  <div class="section-heading">
+    <div>
+      <h2 id="sales-title">Armco Daily Sales (Ex VAT)</h2>
+      <p>Amounts in KES. Import Daily Sales CSV for sales figures and record a Books log for COGS.</p>
+    </div>
+    <label class="button secondary">Import sales CSV<input id="sales-file" type="file" accept=".csv,text/csv"></label>
+  </div>
+  <p id="sales-message" role="status"></p>
+  <div class="table-wrap">
+    <table class="sales-table">
+      <thead>
+        <tr>
+          <th scope="col" rowspan="2">Date</th>
+          <th scope="colgroup" class="invoice" colspan="2">Invoice</th>
+          <th scope="colgroup" class="online" colspan="2">Online</th>
+          <th scope="colgroup" class="showroom" colspan="2">Showroom</th>
+          <th scope="colgroup" class="emirates" colspan="2">Emirates</th>
+          <th scope="colgroup" class="workshop" colspan="2">Workshop</th>
+          <th scope="colgroup" class="sales-total" colspan="3">Totals</th>
+          <th scope="col" rowspan="2">COGS</th><th scope="col" rowspan="2">Daily GP %</th>
+          <th scope="col" rowspan="2">COGS status</th>
+        </tr>
+        <tr>
+          <th scope="col" class="invoice">Sales</th><th scope="col" class="invoice">C/N</th>
+          <th scope="col" class="online">Sales</th><th scope="col" class="online">C/N</th>
+          <th scope="col" class="showroom">Sales</th><th scope="col" class="showroom">C/N</th>
+          <th scope="col" class="emirates">Sales</th><th scope="col" class="emirates">C/N</th>
+          <th scope="col" class="workshop">Sales</th><th scope="col" class="workshop">C/N</th>
+          <th scope="col" class="sales-total">Total sales</th><th scope="col" class="sales-total">Total C/N</th>
+          <th scope="col" class="sales-total">Net sales</th>
+        </tr>
+      </thead>
+      <tbody id="sales-rows"></tbody>
+      <tfoot id="sales-totals"></tfoot>
+    </table>
+  </div>
+</section>
 <section class="summary" aria-label="Setup progress"><div><span>Completed</span><strong id="completed-count">0</strong><small>Checklist steps finished</small></div><div><span>Remaining</span><strong id="remaining-count">5</strong><small>Checklist steps still to do</small></div><div><span>Needs attention</span><strong id="failed-count">Not checked</strong><small id="failed-note">Feed configuration checks</small></div></section><div class="workspace"><section class="card"><div class="section-heading"><div><p class="eyebrow">PROGRESS</p><h2>What needs to be done</h2><p>Tick each step when complete.</p></div><span class="count" id="progress">0 of 5 done</span></div><div class="tasks">
 <label class="task"><input type="checkbox" data-task="sheet"><span><strong>Prepare the COGS sheet</strong><small>Confirm Date is in column A, COGS is in column G, and headers are in row 1.</small></span></label>
 <label class="task"><input type="checkbox" data-task="config"><span><strong>Complete the feed settings</strong><small>Confirm the configured Sheet, account mapping, and transaction labels.</small></span></label>

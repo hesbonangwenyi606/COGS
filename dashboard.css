@@ -66,3 +66,40 @@
 }
 .run-panel .run-footnote { margin-top: 12px; font-size: .82rem; }
 @media (max-width: 550px) { .run-metrics { grid-template-columns: 1fr; } }
+
+.sales-table { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sales-table thead th:first-child, .sales-table tbody th { text-align: left; }
+.sales-table thead th:not(:first-child), .sales-table td { text-align: right; }
+.sales-table tbody th { background: transparent; color: inherit; font-weight: 600; }
+.sales-table tbody tr:nth-child(even) { background: #f4f8fc; }
+.sales-table tbody tr.sunday { background: #edf2f7; }
+.sales-table td:nth-last-child(2) { color: #21634e; font-weight: 700; }
+.sales-table tbody tr.duplicate-date { background: #fff0ee; }
+.sales-table tr.duplicate-date th,
+.sales-table tr.duplicate-date td:last-child { color: #9c2420; font-weight: 700; }
+.sales-table tr.reconciled-date td:last-child { color: #21634e; }
+
+.sales-table .invoice { --sales-fill: #ebeff4; --sales-header: #dae2ed; }
+.sales-table .online { --sales-fill: #e8f3ff; --sales-header: #c9e1fc; }
+.sales-table .showroom { --sales-fill: #f1ebfa; --sales-header: #e3d5f4; }
+.sales-table .emirates { --sales-fill: #edf5e4; --sales-header: #d8eac9; }
+.sales-table .workshop { --sales-fill: #fff0e4; --sales-header: #f9dfca; }
+.sales-table .sales-total { --sales-fill: #fff6d9; --sales-header: #f7e6a8; font-weight: 700; }
+.sales-table thead th {
+  color: #203449;
+  background: var(--sales-header, #dce7f2);
+  vertical-align: middle;
+}
+.sales-table thead th[scope="colgroup"] { text-align: center; }
+.sales-table td { background: var(--sales-fill, transparent); }
+.sales-table th, .sales-table td { padding: 8px 10px; }
+.sales-table tbody th {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: #fff;
+}
+.sales-table tbody tr:nth-child(even) th { background: #f4f8fc; }
+.sales-table tbody tr.sunday > * { background: #f3d9d5; color: #712a25; }
+.sales-table tbody tr.duplicate-date > * { background: #fff0ee; }
+.sales-table tfoot > tr > * { background: var(--sales-header, #dce7f2); font-weight: 700; }
