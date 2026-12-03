@@ -1,8 +1,33 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Armco COGS workspace</title><link rel="stylesheet" href="dashboard.css"></head><body>
 <header class="top"><div class="brand"><span>A</span><div><strong>ARMCO</strong><small>COGS workspace</small></div></div><span class="top-note">Local workspace · Zoho not connected</span></header>
-<main><div class="intro"><div><p class="eyebrow">NIGHTLY COGS FEED</p><h1>COGS overview</h1><p>Track progress and review daily cost of sales.</p></div><label class="button secondary">Load feed file<input id="feed-file" type="file" accept=".dg,text/plain"></label></div>
-<div class="notice">Zoho status is not connected or verified here. Check the latest execution log and schedule in Zoho Books.</div>
+<main><div class="intro"><div><p class="eyebrow">COST OF SALES</p><h1>COGS progress dashboard</h1><p>Review scheduled runs and track Zoho reconciliation.</p></div><label class="button secondary">Load feed file<input id="feed-file" type="file" accept=".dg,text/plain"></label></div>
+<section class="run-panel" aria-labelledby="run-title">
+  <div class="run-heading">
+    <div>
+      <p class="eyebrow">ZOHO BOOKS</p>
+      <h2 id="run-title">Scheduled feed</h2>
+      <p>Daily at 4:30 p.m. Nairobi time. Paste an execution log to track a run.</p>
+    </div>
+    <a class="run-button" href="https://books.zoho.com/app/941141787#/settings/automation/logs/customschedulers?customscheduler_id=1462401000022173360" target="_blank" rel="noopener noreferrer">Open Zoho logs</a>
+  </div>
+  <div class="run-metrics">
+    <div><span>Last recorded result</span><strong id="run-status">Complete</strong><small id="run-period">20 Nov ? 3 Dec 2026</small></div>
+    <div><span>Latest date written</span><strong id="run-date">3 Dec 2026</strong><small id="run-amount">KES 2,550,409.42</small></div>
+    <div><span>Daily GP verified</span><strong>40.27%</strong><small>2 Dec 2026 ? Daily Sales</small></div>
+  </div>
+  <p id="run-detail" class="run-detail" aria-live="polite">Next verification is the 4 Dec automatic run. Look for a saved entry for 4 Dec and a COMPLETE message.</p>
+  <details class="log-import">
+    <summary>Record an execution log</summary>
+    <form id="log-form">
+      <label for="run-log">Log messages from Zoho Books</label>
+      <textarea id="run-log" rows="6" required placeholder="Paste the Date range, SAVED, and COMPLETE or STOPPED lines."></textarea>
+      <button class="run-button" type="submit">Record run</button>
+      <p id="log-message" role="status"></p>
+    </form>
+  </details>
+  <p class="run-footnote">Recorded from shared evidence and imported logs. Updates are saved in this browser.</p>
+</section>
 <section class="summary" aria-label="Setup progress"><div><span>Completed</span><strong id="completed-count">0</strong><small>Checklist steps finished</small></div><div><span>Remaining</span><strong id="remaining-count">5</strong><small>Checklist steps still to do</small></div><div><span>Needs attention</span><strong id="failed-count">Not checked</strong><small id="failed-note">Feed configuration checks</small></div></section><div class="workspace"><section class="card"><div class="section-heading"><div><p class="eyebrow">PROGRESS</p><h2>What needs to be done</h2><p>Tick each step when complete.</p></div><span class="count" id="progress">0 of 5 done</span></div><div class="tasks">
 <label class="task"><input type="checkbox" data-task="sheet"><span><strong>Prepare the COGS sheet</strong><small>Confirm Date is in column A, COGS is in column G, and headers are in row 1.</small></span></label>
 <label class="task"><input type="checkbox" data-task="config"><span><strong>Complete the feed settings</strong><small>Confirm the configured Sheet, account mapping, and transaction labels.</small></span></label>

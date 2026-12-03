@@ -61,3 +61,62 @@ $('csv-file').addEventListener('change', async e => {
   } catch (error) { $('csv-message').textContent = `Could not import CSV: ${error.message}`; }
 });
 
+
+const runStorageKey = 'armco-cogs-last-run';
+const formatRunDate = date => new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'
+}).format(new Date(date + 'T00:00:00Z'));
+
+function parseRunLog(log) {
+  const period = log.match(/Date range:\s*(\d{4}-\d{2}-\d{2})\s+to\s+(\d{4}-\d{2}-\d{2})/i);
+  if (!period || period.slice(1).some(date => !Number.isFinite(Date.parse(date)))) {
+    throw Error('Include the Date range line from the execution log.');
+  }
+  const writes = [...log.matchAll(/\bSAVED\s+(\d{4}-\d{2}-\d{2})\s*=\s*(-?[\d,]+(?:\.\d+)?)\s+at row\s+\d+/gi)]
+    .map(([, date, amount]) => ({ date, amount: Number(amount.replaceAll(',', '')) }))
+    .filter(write => write.date >= period[1] && write.date <= period[2] && Number.isFinite(write.amount));
+  const latest = writes.reduce((best, write) => !best || write.date >= best.date ? write : best, null);
+  const stopped = log.match(/\bSTOPPED\b[^\r\n]*/i);
+  const complete = /\bCOMPLETE:\s*COGS updated/i.test(log);
+  return {
+    from: period[1], to: period[2], latest,
+    days: new Set(writes.map(write => write.date)).size,
+    status: stopped ? 'Stopped' : complete && writes.length ? 'Complete' : 'Unconfirmed',
+    detail: stopped ? stopped[0].trim() : ''
+  };
+}
+
+function showRun(run) {
+  $('run-status').textContent = run.status;
+  $('run-period').textContent = formatRunDate(run.from) + ' to ' + formatRunDate(run.to);
+  $('run-date').textContent = run.latest ? formatRunDate(run.latest.date) : 'No confirmed write';
+  $('run-amount').textContent = run.latest ? 'KES ' + run.latest.amount.toLocaleString('en-KE', {
+    minimumFractionDigits: 2, maximumFractionDigits: 2
+  }) : '';
+  $('run-detail').textContent = run.detail || (run.status === 'Complete'
+    ? run.days + ' distinct dates saved in this run.'
+    : 'The pasted output does not confirm completion. Check the full execution log.');
+}
+
+try {
+  const savedRun = JSON.parse(localStorage.getItem(runStorageKey) || 'null');
+  if (savedRun) showRun(savedRun);
+} catch {
+  $('log-message').textContent = 'Saved run details could not be loaded.';
+}
+
+$('log-form').addEventListener('submit', event => {
+  event.preventDefault();
+  try {
+    const run = parseRunLog($('run-log').value);
+    showRun(run);
+    try {
+      localStorage.setItem(runStorageKey, JSON.stringify(run));
+      $('log-message').textContent = 'Run recorded in this browser.';
+    } catch {
+      $('log-message').textContent = 'Run displayed. Browser storage is unavailable.';
+    }
+  } catch (error) {
+    $('log-message').textContent = error.message;
+  }
+});

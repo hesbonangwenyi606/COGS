@@ -1,0 +1,105 @@
+<section id="armco-progress">
+  <header><div><span class="brand-caption">ARMCO FINANCE</span><h1>COGS progress</h1></div><span class="schedule">Daily · 4:30 p.m. Nairobi</span></header>
+  <div class="metrics">
+    <div><span>Latest recorded run</span><strong id="cogs-result">Complete</strong><small id="cogs-period">20 Nov–3 Dec 2026</small></div>
+    <div><span>Latest COGS saved</span><strong id="cogs-amount">KES 2,550,409.42</strong><small id="cogs-date">3 Dec 2026</small></div>
+    <div><span>Verified GP · 2 Dec</span><strong>40.27%</strong><small>Duplicate amounts counted once</small></div>
+  </div>
+  <div class="milestones">
+    <div><span>COGS calculation and writes</span><b>Verified</b></div>
+    <div><span>4 Dec report formula</span><b>Ready</b></div>
+    <div><span>4 Dec scheduled write</span><b id="cogs-next">Awaiting log</b></div>
+  </div>
+  <details>
+    <summary>Record a Zoho execution log</summary>
+    <form>
+      <label for="cogs-log-entry">Execution log</label>
+      <textarea id="cogs-log-entry" rows="5" required placeholder="Paste the Zoho Books log messages"></textarea>
+      <button type="submit">Update progress</button>
+    </form>
+  </details>
+  <p id="cogs-feedback" role="status"></p>
+</section>
+<style>
+#armco-progress {
+  color-scheme: light dark;
+  --ink: light-dark(#1a2d41,#e8eff8);
+  --soft: light-dark(#51677e,#acbed2);
+  --surface: light-dark(#f1f6fa,#192b3e);
+  --panel: light-dark(#fff,#22384e);
+  --rule: light-dark(#d6e2ec,#3c5269);
+  --action: light-dark(#173f5d,#c3e6f9);
+  --on-action: light-dark(#fff,#172c40);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: system-ui,sans-serif;
+  border-radius: 16px;
+  padding: clamp(16px,4vw,30px);
+}
+#armco-progress header { display:flex; justify-content:space-between; align-items:end; flex-wrap:wrap; gap:12px; }
+#armco-progress h1 { margin:4px 0 0; font-size:1.65rem; }
+#armco-progress .brand-caption { letter-spacing:.12em; font-size:.75rem; font-weight:700; }
+#armco-progress .schedule, #armco-progress small { color:var(--soft); font-size:.84rem; }
+#armco-progress .metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:20px 0; }
+#armco-progress .metrics > div { display:grid; align-content:start; gap:6px; background:var(--panel); border:1px solid var(--rule); border-radius:10px; padding:14px; }
+#armco-progress .metrics strong { font-size:1.2rem; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+#armco-progress .milestones > div { display:flex; justify-content:space-between; gap:14px; padding:11px 0; border-bottom:1px solid var(--rule); }
+#armco-progress .milestones b { text-align:right; }
+#armco-progress details { margin-top:17px; }
+#armco-progress summary { font-weight:600; }
+#armco-progress form { display:grid; justify-items:start; gap:8px; margin-top:12px; }
+#armco-progress textarea { box-sizing:border-box; width:100%; background:var(--panel); color:var(--ink); border:1px solid var(--rule); border-radius:8px; padding:10px; font:inherit; }
+#armco-progress button { background:var(--action); color:var(--on-action); border:0; border-radius:8px; padding:10px 14px; font:inherit; }
+#armco-progress #cogs-feedback { color:var(--soft); overflow-wrap:anywhere; }
+#armco-progress #cogs-feedback:empty { display:none; }
+@media(max-width:550px) { #armco-progress .metrics { grid-template-columns:1fr; } }
+</style>
+<script>
+(() => {
+  const root = document.getElementById('armco-progress');
+  const get = id => root.querySelector('#' + id);
+  const dateFormat = new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'
+  });
+  const dateLabel = date => dateFormat.format(new Date(date + 'T00:00:00Z'));
+  const money = new Intl.NumberFormat('en-KE', { style: 'currency', currency: 'KES', currencyDisplay: 'code' });
+  function render(run) {
+    if (!run) return;
+    get('cogs-result').textContent = run.status;
+    get('cogs-period').textContent = dateLabel(run.from) + ' – ' + dateLabel(run.to);
+    get('cogs-amount').textContent = run.latest ? money.format(run.latest.amount) : 'No saved amount';
+    get('cogs-date').textContent = run.latest ? dateLabel(run.latest.date) : '';
+    get('cogs-next').textContent = run.verified ? 'Write verified' : 'Awaiting confirmed write';
+    get('cogs-feedback').textContent = run.detail;
+  }
+  let run = window.openai?.widgetState?.modelContent?.cogsRun;
+  render(run);
+  window.addEventListener('openai:set_globals', event => {
+    const restored = event.detail?.globals?.widgetState?.modelContent?.cogsRun;
+    if (restored) { run = restored; render(run); }
+  });
+  root.querySelector('form').addEventListener('submit', event => {
+    event.preventDefault();
+    const log = get('cogs-log-entry').value;
+    const period = log.match(/Date range:\s*(\d{4}-\d{2}-\d{2})\s+to\s+(\d{4}-\d{2}-\d{2})/i);
+    if (!period || period.slice(1).some(date => !Number.isFinite(Date.parse(date)))) {
+      get('cogs-feedback').textContent = 'Include the Date range line from Zoho Books.';
+      return;
+    }
+    const writes = [...log.matchAll(/\bSAVED\s+(\d{4}-\d{2}-\d{2})\s*=\s*(-?[\d,]+(?:\.\d+)?)\s+at row\s+\d+/gi)]
+      .map(([, date, amount]) => ({date, amount: Number(amount.replaceAll(',', ''))}))
+      .filter(write => write.date >= period[1] && write.date <= period[2] && Number.isFinite(write.amount));
+    const latest = writes.reduce((best, write) => !best || write.date >= best.date ? write : best, null);
+    const stopped = log.match(/\bSTOPPED\b[^\r\n]*/i);
+    const complete = !stopped && /\bCOMPLETE:\s*COGS updated/i.test(log) && Boolean(latest);
+    run = {
+      from: period[1], to: period[2], latest,
+      status: stopped ? 'Stopped' : complete ? 'Complete' : 'Unconfirmed',
+      verified: Boolean(run?.verified || (complete && writes.some(write => write.date === '2026-12-04'))),
+      detail: stopped ? stopped[0].trim().slice(0, 300) : complete ? 'Execution log recorded.' : 'The log does not confirm completion.'
+    };
+    render(run);
+    window.openai?.setWidgetState?.({ modelContent: { cogsRun: run } })?.catch(() => {});
+  });
+})();
+</script>

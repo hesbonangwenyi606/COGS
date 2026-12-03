@@ -180,15 +180,9 @@ else
 				else
 				{
 					normalizedDay = recordDate.toDate(dateFormat).toString("yyyy-MM-dd");
-					if(rowsByDay.containKey(normalizedDay))
-					{
-						safe = false;
-						info "STOPPED: duplicate date " + normalizedDay + " at COGS rows " + rowsByDay.get(normalizedDay) + " and " + rowNumber;
-					}
-					else
-					{
-						rowsByDay.put(normalizedDay,rowNumber);
-					}
+					dateRows = ifnull(rowsByDay.get(normalizedDay),List());
+					dateRows.add(rowNumber);
+					rowsByDay.put(normalizedDay,dateRows);
 				}
 			}
 		}
@@ -198,152 +192,160 @@ else
 			{
 				day = zoho.currentdate.subDay(offset.toLong()).toString("yyyy-MM-dd");
 				amount = ifnull(totals.get(day),0).toDecimal().round(2);
-				targetRow = ifnull(rowsByDay.get(day),0).toLong();
-				isNew = targetRow == 0;
+				// Refresh every existing match to the same Books total. The report counts identical values once.
+				targetRows = ifnull(rowsByDay.get(day),List());
+				isNew = targetRows.isEmpty();
 				if(isNew)
 				{
 					lastRow = lastRow + 1;
-					targetRow = lastRow;
+					targetRows.add(lastRow);
 				}
-				destination = "COGS!G" + targetRow;
-				formulaCheck = "Not checked";
-				writeResult = "Blocked";
-				if(targetRow <= 1)
+				for each targetRow in targetRows
 				{
-					safe = false;
-					info "STOPPED: invalid target row for " + day;
-				}
-				// For new rows check both destination cells for formulas and existing values.
-				// For existing rows check the COGS cell before every update.
-				columns = "7".toList(",");
-				if(isNew)
-				{
-					columns = "1,7".toList(",");
-				}
-				for each  col in columns
-				{
-					if(safe)
+					destination = "COGS!G" + targetRow;
+					formulaCheck = "Not checked";
+					writeResult = "Blocked";
+					if(targetRow <= 1)
 					{
-						letter = "G";
-						if(col == "1")
+						safe = false;
+						info "STOPPED: invalid target row for " + day;
+					}
+					// For new rows check both destination cells for formulas and existing values.
+					// For existing rows check the COGS cell before every update.
+					columns = "7".toList(",");
+					if(isNew)
+					{
+						columns = "1,7".toList(",");
+					}
+					for each  col in columns
+					{
+						if(safe)
 						{
-							letter = "A";
-						}
-						helperRow = 14 - offset.toLong();
-						helper = Map();
-						helper.put("method","cell.content.set");
-						helper.put("worksheet_name","COGS_Guard");
-						helper.put("row",helperRow);
-						helper.put("column",1);
-						helper.put("content","=IF(ISNA(FORMULA('COGS'!" + letter + targetRow + ")),\"NO_FORMULA\",FORMULA('COGS'!" + letter + targetRow + "))");
-						hw = invokeurl
-						[
-							url :sheetUrl
-							type :POST
-							parameters:helper
-							connection:"cogs_sheet_conn"
-						];
-						hr = null;
-						if(hw != null && hw.get("status") == "success")
-						{
-							hq = Map();
-							hq.put("method","cell.content.get");
-							hq.put("worksheet_name","COGS_Guard");
-							hq.put("row",helperRow);
-							hq.put("column",1);
-							hr = invokeurl
+							letter = "G";
+							if(col == "1")
+							{
+								letter = "A";
+							}
+							helperRow = 14 - offset.toLong();
+							helper = Map();
+							helper.put("method","cell.content.set");
+							helper.put("worksheet_name","COGS_Guard");
+							helper.put("row",helperRow);
+							helper.put("column",1);
+							helper.put("content","=IF(ISNA(FORMULA('COGS'!" + letter + targetRow + ")),\"NO_FORMULA\",FORMULA('COGS'!" + letter + targetRow + "))");
+							hw = invokeurl
 							[
 								url :sheetUrl
 								type :POST
-								parameters:hq
+								parameters:helper
 								connection:"cogs_sheet_conn"
 							];
-						}
-						if(hr == null || hr.get("status") != "success" || ifnull(hr.get("content"),"").toString().trim() != "NO_FORMULA")
-						{
-							safe = false;
-							formulaCheck = "Formula or check error at " + letter + targetRow;
-							info "STOPPED: formula or guard error at COGS!" + letter + targetRow + ": " + hr;
-						}
-						else if(col == "7")
-						{
-							formulaCheck = "No formula";
-						}
-						if(safe && isNew)
-						{
-							cq = Map();
-							cq.put("method","cell.content.get");
-							cq.put("worksheet_name","COGS");
-							cq.put("row",targetRow);
-							cq.put("column",col.toLong());
-							cr = invokeurl
-							[
-								url :sheetUrl
-								type :POST
-								parameters:cq
-								connection:"cogs_sheet_conn"
-							];
-							if(cr == null || cr.get("status") != "success" || !cr.containKey("content") || ifnull(cr.get("content"),"").toString().trim() != "")
+							hr = null;
+							if(hw != null && hw.get("status") == "success")
+							{
+								hq = Map();
+								hq.put("method","cell.content.get");
+								hq.put("worksheet_name","COGS_Guard");
+								hq.put("row",helperRow);
+								hq.put("column",1);
+								hr = invokeurl
+								[
+									url :sheetUrl
+									type :POST
+									parameters:hq
+									connection:"cogs_sheet_conn"
+								];
+							}
+							if(hr == null || hr.get("status") != "success" || ifnull(hr.get("content"),"").toString().trim() != "NO_FORMULA")
 							{
 								safe = false;
-								writeResult = "New cell occupied or unreadable";
-								info "STOPPED: new destination is occupied or unavailable: COGS!" + letter + targetRow + ": " + cr;
+								formulaCheck = "Formula or check error at " + letter + targetRow;
+								info "STOPPED: formula or guard error at COGS!" + letter + targetRow + ": " + hr;
+							}
+							else if(col == "7")
+							{
+								formulaCheck = "No formula";
+							}
+							if(safe && isNew)
+							{
+								cq = Map();
+								cq.put("method","cell.content.get");
+								cq.put("worksheet_name","COGS");
+								cq.put("row",targetRow);
+								cq.put("column",col.toLong());
+								cr = invokeurl
+								[
+									url :sheetUrl
+									type :POST
+									parameters:cq
+									connection:"cogs_sheet_conn"
+								];
+								if(cr == null || cr.get("status") != "success" || !cr.containKey("content") || ifnull(cr.get("content"),"").toString().trim() != "")
+								{
+									safe = false;
+									writeResult = "New cell occupied or unreadable";
+									info "STOPPED: new destination is occupied or unavailable: COGS!" + letter + targetRow + ": " + cr;
+								}
 							}
 						}
 					}
-				}
-				if(safe && isNew)
-				{
-					writeAttempted = true;
-					dp = Map();
-					dp.put("method","cell.content.set");
-					dp.put("worksheet_name","COGS");
-					dp.put("row",targetRow);
-					dp.put("column",1);
-					dp.put("content",day);
-					dr = invokeurl
-					[
-						url :sheetUrl
-						type :POST
-						parameters:dp
-						connection:"cogs_sheet_conn"
-					];
-					if(dr == null || dr.get("status") != "success")
+					if(safe && isNew)
 					{
-						safe = false;
-						writeResult = "Date write unconfirmed";
-						info "STOPPED writing date " + day + ": " + dr;
+						writeAttempted = true;
+						dp = Map();
+						dp.put("method","cell.content.set");
+						dp.put("worksheet_name","COGS");
+						dp.put("row",targetRow);
+						dp.put("column",1);
+						dp.put("content",day);
+						dr = invokeurl
+						[
+							url :sheetUrl
+							type :POST
+							parameters:dp
+							connection:"cogs_sheet_conn"
+						];
+						if(dr == null || dr.get("status") != "success")
+						{
+							safe = false;
+							writeResult = "Date write unconfirmed";
+							info "STOPPED writing date " + day + ": " + dr;
+						}
+					}
+					if(safe)
+					{
+						writeAttempted = true;
+						cp = Map();
+						cp.put("method","cell.content.set");
+						cp.put("worksheet_name","COGS");
+						cp.put("row",targetRow);
+						cp.put("column",7);
+						cp.put("content",amount.toString());
+						wr = invokeurl
+						[
+							url :sheetUrl
+							type :POST
+							parameters:cp
+							connection:"cogs_sheet_conn"
+						];
+						if(wr == null || wr.get("status") != "success")
+						{
+							safe = false;
+							writeResult = "COGS write unconfirmed";
+							info "STOPPED writing COGS for " + day + ": " + wr;
+						}
+						else
+						{
+							writeResult = "Saved";
+							info "SAVED " + day + " = " + amount + " at row " + targetRow;
+						}
+					}
+					guardReport.put(day,destination + "," + formulaCheck + "," + writeResult);
+					if(!safe)
+					{
+						break;
 					}
 				}
-				if(safe)
-				{
-					writeAttempted = true;
-					cp = Map();
-					cp.put("method","cell.content.set");
-					cp.put("worksheet_name","COGS");
-					cp.put("row",targetRow);
-					cp.put("column",7);
-					cp.put("content",amount.toString());
-					wr = invokeurl
-					[
-						url :sheetUrl
-						type :POST
-						parameters:cp
-						connection:"cogs_sheet_conn"
-					];
-					if(wr == null || wr.get("status") != "success")
-					{
-						safe = false;
-						writeResult = "COGS write unconfirmed";
-						info "STOPPED writing COGS for " + day + ": " + wr;
-					}
-					else
-					{
-						writeResult = "Saved";
-						info "SAVED " + day + " = " + amount + " at row " + targetRow;
-					}
-				}
-				guardReport.put(day,destination + "," + formulaCheck + "," + writeResult);
 			}
 		}
 		if(safe)
